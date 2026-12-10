@@ -564,6 +564,7 @@ const S = {
   sources:[], videos:[], calSrc:0,
   codeMap: JSON.parse(JSON.stringify(DEFAULT_CODE_MAP)),
   plays:[], rallies:[], labels:{}, comboRole:null,
+  notes:[],                                    // what the last drop skipped, and why
 
   filt:{}, reel:[], secFilt:{}, src:'filter',
   clips:[], cur:-1, montage:false
@@ -597,24 +598,97 @@ let nextSrcId = 0;
 const newCal = unit => ({ anchors:[], sorted:[], fit:'linear',
                           slope:unit, offset:0, from:'file timestamps' });
 
+/* \u2500\u2500 duplicates \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+   A browser asked twice for the same export leaves "X.dvw" and "X (1).dvw",
+   and a second copy is not harmless here: every count doubles and every clip
+   is cut twice. So a scout file already loaded is refused.
+
+   Identity is the coded content, not the file. A VolleyMetrics export stamps
+   the download time into its own header \u2014 GENERATOR-DAY, LASTCHANGE-DAY and a
+   "File downloaded by \u2026 on <date>" line \u2014 so the same match fetched twice
+   gives two files whose bytes differ while their [3SCOUT] sections are
+   identical. Hashing the bytes misses exactly the case this exists for.
+   Hashing the touches catches it, works the same for a .vsm, and still tells
+   two coders' files apart, which has to stay allowed.
+
+   A video is judged by size and by its name with any " (n)" stripped, because
+   reading a multi-gigabyte file just to hash it is not worth it and that pair
+   is precisely the accidental-double-download case. */
+const baseName = n => n.replace(/\.[^.]+$/, '')
+                       .replace(/\s*\(\d+\)\s*$/, '').trim().toLowerCase();
+const videoKey = f => `${baseName(f.name)}|${f.size}`;
+
+async function textKey(text){
+  const bytes = new TextEncoder().encode(text);
+  if (crypto?.subtle?.digest){
+    const h = await crypto.subtle.digest('SHA-256', bytes);
+    return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // No secure context: FNV-1a over the bytes still separates distinct files.
+  let h = 2166136261;
+  for (const b of bytes){ h ^= b; h = Math.imul(h, 16777619); }
+  return bytes.length + ':' + (h >>> 0).toString(16);
+}
+
+/* Every touch, in order. Two files agreeing here hold the same coded match
+   however their headers differ. */
+const codedKey = M => textKey(
+  Object.values(M.teams || {}).join('|') + '\n' +
+  M.plays.map(p => `${p.set},${p.team},${p.player},${p.skill},${p.effect},${p.raw}`).join(';'));
+
+/* Teams plus the first coded touch. Two files agreeing here are the same match
+   coded twice rather than the same content twice \u2014 two coders working live, or
+   a re-code. That is a real workflow, so it is said out loud and allowed. */
+const matchKey = M => `${Object.values(M.teams || {}).join('|')}@${M.rawMin}`;
+
 async function load(files){
   const pending = [];
+  const notes = [];
+
+  // Keyed against what is already loaded as well as the rest of this drop.
+  const seenFile  = new Map(S.sources.map(M => [M.fileKey, M.scoutName]));
+  const seenMatch = new Map(S.sources.map(M => [matchKey(M), M.scoutName]));
+  const seenVideo = new Map(S.videos.map(v => [videoKey(v), v.name]));
+
   for (const f of files){
     const ext = f.name.split('.').pop().toLowerCase();
     try {
-      if (['mp4','mov','m4v'].includes(ext)) pending.push({ kind:'video', file:f });
-      else if (ext === 'dvw') pending.push({ kind:'scout',
-        M: parseDvw((await f.text()).replace(/^\uFEFF/,''), f.name) });
-      else pending.push({ kind:'scout',
-        M: parseVsm((await f.text()).replace(/^\uFEFF/,''), f.name) });
-    } catch(err){ alert(`${f.name}: ${err.message||err}`); }
+      if (['mp4','mov','m4v'].includes(ext)){
+        const k = videoKey(f);
+        if (seenVideo.has(k)){
+          notes.push(`${f.name} \u2014 skipped, same video as ${seenVideo.get(k)}`);
+          continue;
+        }
+        seenVideo.set(k, f.name);
+        pending.push({ kind: 'video', file: f });
+        continue;
+      }
+
+      const text = (await f.text()).replace(/^\uFEFF/, '');
+      const M = ext === 'dvw' ? parseDvw(text, f.name) : parseVsm(text, f.name);
+      const k = await codedKey(M);
+      if (seenFile.has(k)){
+        notes.push(`${f.name} \u2014 skipped, same coded match as ${seenFile.get(k)}`);
+        continue;
+      }
+      M.fileKey = k;
+      const mk = matchKey(M);
+      if (seenMatch.has(mk))
+        notes.push(`${f.name} \u2014 same match as ${seenMatch.get(mk)}, coded separately; ` +
+                   `loaded both, so touches appear twice`);
+      seenFile.set(k, f.name);
+      seenMatch.set(mk, f.name);
+      pending.push({ kind: 'scout', M });
+    } catch(err){ notes.push(`${f.name} \u2014 ${err.message || err}`); }
   }
+
   for (const x of pending) if (x.kind === 'scout'){
     x.M.id = nextSrcId++;
     x.M.cal = newCal(x.M.unit);
     S.sources.push(x.M);
   }
   for (const x of pending) if (x.kind === 'video') S.videos.push(x.file);
+  S.notes = notes;
   autoPair();
   await measureVideos();
   rebuild();
@@ -1190,14 +1264,25 @@ function parseDvw(text, name){
   for (const r of dvwSection(lines, '3SETTERCALL')) if (r[0]) M.labels[r[0]] = r[2] || r[0];
 
   let first = 0;
-  const closeRally = () => {
+  /* The score row that ends a rally states the score the rally produced, and
+     carries its own time — a little after the last touch, when the point went
+     up. Kept on the rally so a video time can be named as a point rather than
+     just a span of touches. */
+  const closeRally = (score) => {
     if (M.plays.length > first)
-      M.rallies.push({ set: M.plays[first].set, first, last: M.plays.length-1, ev: null });
+      M.rallies.push({ set: M.plays[first].set, first, last: M.plays.length-1,
+                       ev: null, score: score || null });
     first = M.plays.length;
   };
   for (const r of dvwSection(lines, '3SCOUT')){
     const code = r[0] || '';
-    if (/^[*a]p\d+:\d+/.test(code)){ closeRally(); continue; }
+    const pt = code.match(/^([*a])p(\d+):(\d+)/);
+    if (pt){
+      const t = parseInt(r[12], 10);
+      closeRally({ wonBy: pt[1], home: +pt[2], away: +pt[3],
+                   at: Number.isFinite(t) ? t : null });
+      continue;
+    }
     const c = dvwCode(code);
     if (!c) continue;
     const t = parseInt(r[12], 10);
@@ -3346,6 +3431,15 @@ $('areaClear').onclick = () => { S.area = null; render(); };
 
 function renderMatches(){
   const host = $('matches'); host.innerHTML = '';
+
+  /* Before the early return: a drop can be refused in full, and silently
+     dropping a file the coach just chose is worse than loading it twice. */
+  for (const n of S.notes){
+    const row = el('div', 'warn', n);
+    row.style.cssText = 'font-size:12.5px;padding:2px 0';
+    host.appendChild(row);
+  }
+
   if (!S.sources.length) return;
 
   // Which geometries are in play, so a match that differs can be called out

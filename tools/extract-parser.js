@@ -22,7 +22,8 @@ function slice(src, from, to){
   return src.slice(i, j);
 }
 
-const EXPORTS = ['COURT', 'dvwPoint', 'dvwZonePoint', 'dvwZoneStart', 'orientDvw',
+const EXPORTS = ['SKILL', 'EFFECT',
+                 'COURT', 'dvwPoint', 'dvwZonePoint', 'dvwZoneStart', 'orientDvw',
                  'lane', 'LANE_NAME', 'attackDirection', 'deriveGeometry',
                  'dvwSection', 'dvwCode', 'parseDvw'];
 
@@ -33,6 +34,7 @@ function loadParser(file = APP){
   /* Kept in declaration order, so nothing references a const before it is
      evaluated — deriveGeometry reads dvwZonePoint out of the first slice. */
   const code = [
+    slice(src, 'const SKILL = {', 'const COURT = {'),      // SKILL, EFFECT label tables
     slice(src, 'const COURT = {', 'const lane ='),         // COURT, dvwPoint, zones, orientDvw
     slice(src, 'const lane = x =>', '/* ── code vocabulary'), // lane, attackDirection, deriveGeometry
     slice(src, 'const DVW_SKILLS =', 'function parseVsm'),  // dvwSection, dvwCode, parseDvw
@@ -42,6 +44,20 @@ function loadParser(file = APP){
   vm.createContext(sandbox);
   const pick = `({ ${EXPORTS.join(', ')} })`;
   vm.runInContext(code + '\n;' + pick + ';', sandbox, { filename: 'montage.html:dvw' });
+  return vm.runInContext(pick, sandbox);
+}
+
+/* The duplicate-detection keys. Sliced for the same reason as everything else
+   here: a second copy of the rule would agree with itself and drift from the
+   app. crypto and TextEncoder are globals in Node, so these run unchanged. */
+function loadDedupe(file = APP){
+  const src = fs.readFileSync(file, 'utf8');
+  const code = slice(src, 'const baseName = n =>', 'async function load(files)');
+
+  const sandbox = { console, crypto, TextEncoder };
+  vm.createContext(sandbox);
+  const pick = '({ baseName, videoKey, textKey, codedKey, matchKey })';
+  vm.runInContext(code + '\n;' + pick + ';', sandbox, { filename: 'montage.html:dedupe' });
   return vm.runInContext(pick, sandbox);
 }
 
@@ -74,4 +90,4 @@ function loadPairing(file = APP){
   });
 }
 
-module.exports = { loadParser, loadPairing, APP };
+module.exports = { loadParser, loadPairing, loadDedupe, APP };

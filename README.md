@@ -104,6 +104,53 @@ pinned.
   Filenames cannot settle that case, which is why the row says `paired by date`
   rather than `date + match id` — the distinction is there to be read.
 
+## Looking up a timestamp
+
+Coaches hand over a list of times they noted while watching. This walks each
+one back to the point it belongs to:
+
+```bash
+node tools/at-time.js <scout-file> 42:31 1:02:03 2551
+node tools/at-time.js <scout-file> < times.txt      # one per line
+node tools/at-time.js --list pairs.txt              # "<scout-file>,<time>" lines
+```
+
+It prints the set, the rally, the score that rally produced and every touch in
+it, marking the one closest to the time asked for. `--csv` gives one row per
+timestamp to hand back, `--json` the same structured.
+
+Times are read as `2551`, `42:31` or `1:02:03`. The leading field is free, so
+`99:30` is 99 minutes in, but a seconds or minutes field of 60 or more is a
+typo and is refused rather than guessed at.
+
+A time in a dead ball matches no rally, so the nearest one is reported with the
+gap stated — the point is that it says so instead of silently attaching the
+time to a rally it did not fall in. Both formats carry absolute video time, so
+nothing needs calibrating; the times do have to come from the same recording
+the match was coded against, and nothing here can detect that they are not.
+
+## Duplicate files
+
+The same export fetched twice is refused. This matters more than it sounds:
+a second copy doubles every count and cuts every clip twice.
+
+Identity is the coded content, not the file. A VolleyMetrics export stamps the
+moment of download into its own header — `GENERATOR-DAY`, `LASTCHANGE-DAY` and
+a `File downloaded by … on <date>` line — so the same match fetched twice gives
+`X.dvw` and `X (1).dvw` whose bytes differ in three header lines while every
+coded touch is identical. Hashing the bytes misses exactly the case this exists
+for, which is how the first attempt failed; hashing the touches catches it.
+
+Two coders' files are *not* duplicates and stay loadable. They agree on teams
+and first touch but differ in the touches themselves, so they load with a note
+saying the match is in twice — dual coding is a working practice here, and
+refusing it would be worse than the duplicate it prevents. See the
+`dual-coder-merge` skill for reconciling them.
+
+A video is judged by size together with its name minus any ` (n)`, since
+reading a multi-gigabyte file to hash it is not worth it and that pair is
+exactly the accidental-double-download case.
+
 ## Desktop build
 
 An `.exe` is for this machine, not for the coaches — the whole point of the
