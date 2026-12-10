@@ -47,6 +47,18 @@ function loadParser(file = APP){
   return vm.runInContext(pick, sandbox);
 }
 
+/* The clock reader the app's "jump to time" box uses, so the command-line
+   lookup reads a coach's time exactly the way the app does. */
+function loadClock(file = APP){
+  const src = fs.readFileSync(file, 'utf8');
+  const code = slice(src, 'function parseClock', '/* The rally holding');
+
+  const sandbox = { console };
+  vm.createContext(sandbox);
+  vm.runInContext(code + '\n;({ parseClock });', sandbox, { filename: 'montage.html:clock' });
+  return vm.runInContext('({ parseClock })', sandbox);
+}
+
 /* The duplicate-detection keys. Sliced for the same reason as everything else
    here: a second copy of the rule would agree with itself and drift from the
    app. crypto and TextEncoder are globals in Node, so these run unchanged. */
@@ -90,4 +102,4 @@ function loadPairing(file = APP){
   });
 }
 
-module.exports = { loadParser, loadPairing, loadDedupe, APP };
+module.exports = { loadParser, loadPairing, loadDedupe, loadClock, APP };

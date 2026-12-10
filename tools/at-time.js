@@ -19,9 +19,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadParser } = require('./extract-parser');
+const { loadParser, loadClock } = require('./extract-parser');
 
 const { parseDvw, SKILL, EFFECT } = loadParser();
+/* The app's own clock reader, so a time typed here and a time typed into the
+   app's "jump to time" box are read by the same rules. */
+const { parseClock } = loadClock();
 
 /* ── arguments ───────────────────────────────────────────── */
 
@@ -52,25 +55,7 @@ Name the point at a video timestamp.
 `.trim());
 }
 
-/* ── time parsing ────────────────────────────────────────────
-   Accepts what a coach actually writes: 2551, 42:31, 1:02:03, 42:31.5, and
-   the same with a trailing s. Rejects anything else rather than guessing,
-   because a silently misread time produces a confident wrong answer. */
-function parseTime(raw){
-  const s = String(raw).trim().replace(/s$/i, '');
-  if (!s) return null;
-  if (!/^\d+(:\d{1,2}){0,2}(\.\d+)?$/.test(s)) return null;
-  const parts = s.split(':').map(Number);
-  if (parts.some(n => !Number.isFinite(n))) return null;
-  if (parts.length === 1) return parts[0];
-  /* Seconds, and minutes when an hour is given, have to be under 60 — "99:99"
-     is a typo, not 6,039 seconds. The leading field is free, so "99:30" can
-     still mean 99 minutes into a long recording. */
-  if (parts[parts.length - 1] >= 60) return null;
-  if (parts.length === 2) return parts[0] * 60 + parts[1];
-  if (parts[1] >= 60) return null;
-  return parts[0] * 3600 + parts[1] * 60 + parts[2];
-}
+const parseTime = parseClock;        // one reader, shared with the app
 
 const clock = t => {
   t = Math.max(0, Math.round(t));

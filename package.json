@@ -5,7 +5,8 @@
   "description": "Single-file browser tool that cuts coach-review video from coded volleyball match files",
   "main": "desktop/main.js",
   "scripts": {
-    "test": "node test/smoke.js && node test/zones.js && node test/autopair.js && node test/dedupe.js",
+    "test": "node test/smoke.js && node test/zones.js && node test/autopair.js && node test/dedupe.js && node test/clock.js",
+    "test:clock": "node test/clock.js",
     "test:zones": "node test/zones.js",
     "test:pair": "node test/autopair.js",
     "test:dedupe": "node test/dedupe.js",

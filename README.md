@@ -106,8 +106,15 @@ pinned.
 
 ## Looking up a timestamp
 
-Coaches hand over a list of times they noted while watching. This walks each
-one back to the point it belongs to:
+In the app, **Find plays** has a *Jump to time* box. Type `21:12`, press Enter,
+and it names the point at that time — set, rally, the score it produced and how
+many touches — then **Add point to reel** puts the whole rally in, whatever the
+clip window is set to, because a point was what was asked for. A time that
+falls in a dead ball says so and offers the nearest point rather than pretending
+to have found one.
+
+For a batch, or times from several matches at once, the same lookup runs from
+the command line:
 
 ```bash
 node tools/at-time.js <scout-file> 42:31 1:02:03 2551
@@ -121,7 +128,8 @@ timestamp to hand back, `--json` the same structured.
 
 Times are read as `2551`, `42:31` or `1:02:03`. The leading field is free, so
 `99:30` is 99 minutes in, but a seconds or minutes field of 60 or more is a
-typo and is refused rather than guessed at.
+typo and is refused rather than guessed at. One reader serves both the box and
+this command, so a coach's note means the same thing wherever it is typed.
 
 A time in a dead ball matches no rally, so the nearest one is reported with the
 gap stated — the point is that it says so instead of silently attaching the
