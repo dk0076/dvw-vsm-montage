@@ -731,14 +731,26 @@ const pairIds = n => new Set(n.match(/\d{5,}/g) || []);
 /* null means "never pair these". Anything else carries why, so the row can say. */
 function pairScore(scoutName, videoName){
   const ds = pairDate(scoutName), dv = pairDate(videoName);
-  if (ds && dv && ds !== dv) return null;          // different day: not this video
-
-  const why = [];
-  let score = 0;
-  if (ds && dv){ score += PAIR.date; why.push('date'); }
 
   const iv = pairIds(videoName);
   let ids = 0; pairIds(scoutName).forEach(t => { if (iv.has(t)) ids++; });
+
+  /* The portal names a scout export for the match date but names the video for
+     the moment the recording started, and that stamp is UTC — so an evening
+     match lands the two filenames a calendar day apart. "787360 CPOLY-CSUS"
+     dated 2026-11-15 belongs to 2026.11.14-01.40-787360.mp4, and refusing that
+     on the dates left a match sitting there asking for a video that was
+     already loaded.
+
+     The id is unique and the date is not, so an exact id agreement outranks a
+     date that disagrees. The veto still stands on its own, which is what keeps
+     two sessions sharing a name apart. */
+  const dateClash = !!(ds && dv && ds !== dv);
+  if (dateClash && !ids) return null;              // different day, nothing stronger
+
+  const why = [];
+  let score = 0;
+  if (ds && dv && !dateClash){ score += PAIR.date; why.push('date'); }
   if (ids){ score += PAIR.id * ids; why.push('match id'); }
 
   const b = pairTokens(videoName);
@@ -746,9 +758,11 @@ function pairScore(scoutName, videoName){
 
   if (!score) return null;
   if (!why.length) why.push('name only');
+  // Said out loud, because a one-day gap is worth a glance even when it is right.
+  if (dateClash) why.push('dates differ by a day');
   /* Weak means nothing in the names confirms it: no agreeing date, no agreeing
      id, just tokens two unrelated files could happen to share. */
-  return { score, why: why.join(' + '), weak: !(ds && dv) && !ids };
+  return { score, why: why.join(' + '), weak: !(ds && dv && !dateClash) && !ids };
 }
 
 function autoPair(){

@@ -153,5 +153,44 @@ console.log('\nleaves existing and absent pairings alone');
      '2026-10-15 Cal-Cal.mp4 | date | firm / 2026-10-19 Cal-Cal.mp4 | date | firm');
 }
 
+/* ── the date veto must not outrank the match id ─────────────
+   This one happened. The portal names a scout export for the match date and
+   names the video for the moment the recording started, and that stamp is UTC,
+   so an evening match puts the two filenames a calendar day apart. Both files
+   were sitting in Downloads and the match still read "needs a video", because
+   the veto fired on a one-day gap while a unique id agreed in both names. */
+
+console.log('\na match id across a one-day gap');
+
+eq('the real pair is made, and says why',
+   shape(pair(['&2026-11-15 787360 CPOLY-CSUS(VM).dvw'],
+              ['2026.11.14-01.40-787360.mp4'])[0]),
+   '2026.11.14-01.40-787360.mp4 | match id + dates differ by a day | firm');
+
+ok('an agreeing id survives the gap',
+   pairScore('&2026-11-15 787360 CPOLY-CSUS(VM).dvw',
+             '2026.11.14-01.40-787360.mp4') !== null);
+
+ok('the same day still scores higher than a gap',
+   pairScore('&2026-11-14 787357 CPOLY-UVU(VM).dvw', '2026.11.14-02.23-787357.mp4').score >
+   pairScore('&2026-11-15 787360 CPOLY-CSUS(VM).dvw', '2026.11.14-01.40-787360.mp4').score);
+
+ok('a gap with no id is still refused',
+   pairScore('2026-10-19 Cal-Cal.dvw', '2026-10-15 Cal-Cal.mp4') === null);
+
+ok('a gap with a disagreeing id is still refused',
+   pairScore('&2026-11-15 787360 CPOLY-CSUS(VM).dvw',
+             '2026.11.14-01.40-999999.mp4') === null);
+
+/* The id must not drag a video away from the match whose date also agrees. */
+{
+  const got = pair(['&2026-11-14 787357 CPOLY-UVU(VM).dvw',
+                    '&2026-11-15 787360 CPOLY-CSUS(VM).dvw'],
+                   ['2026.11.14-02.23-787357.mp4', '2026.11.14-01.40-787360.mp4']);
+  eq('two matches a day apart each keep their own video',
+     `${got[0].videoName} / ${got[1].videoName}`,
+     '2026.11.14-02.23-787357.mp4 / 2026.11.14-01.40-787360.mp4');
+}
+
 console.log(`\n${checks - failures}/${checks} checks passed`);
 process.exit(failures ? 1 : 0);
