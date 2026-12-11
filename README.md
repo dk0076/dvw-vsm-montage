@@ -108,10 +108,18 @@ pinned.
 
 In the app, **Find plays** has a *Jump to time* box. Type `21:12`, press Enter,
 and it names the point at that time — set, rally, the score it produced and how
-many touches — then **Add point to reel** puts the whole rally in, whatever the
-clip window is set to, because a point was what was asked for. A time that
-falls in a dead ball says so and offers the nearest point rather than pretending
-to have found one.
+many touches.
+
+**Add** then takes a scope of its own: *the whole point*, *the phase around it*
+(pass → set → attack → outcome) or *just that touch*. It is deliberately not
+the clip-window dropdown further down the page: a time lookup asks its own
+question, and inheriting a setting from elsewhere would cut something other
+than what the line just said it would. All three anchor on the touch nearest
+the typed time, so *just that touch* means that one, and the line rewrites
+itself when the scope changes — the span shown is the span that gets cut.
+
+A time that falls in a dead ball says so and offers the nearest point rather
+than pretending to have found one.
 
 For a batch, or times from several matches at once, the same lookup runs from
 the command line:

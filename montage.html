@@ -234,7 +234,14 @@
       <input type="text" id="atTime" placeholder="21:12" style="width:86px">
       <select id="atTimeSrc"></select>
       <button id="atTimeGo">Find point</button>
-      <button id="atTimeAdd" hidden>Add point to reel</button>
+      <label class="f" id="atTimeWinWrap" hidden>Add
+        <select id="atTimeWin">
+          <option value="rally">the whole point</option>
+          <option value="phase">the phase around it</option>
+          <option value="touch">just that touch</option>
+        </select>
+      </label>
+      <button id="atTimeAdd" hidden>Add to reel</button>
       <span id="atTimeOut" style="font-size:12px;color:var(--dim);flex-basis:100%"></span>
     </div>
 
@@ -1983,16 +1990,31 @@ function pointAt(seconds, srcId){
     if (!best || gap < best.gap) best = { r, from, to, gap };
     if (!gap) break;
   }
+  /* Which touch the time actually landed on. The whole point does not need it,
+     but "just that touch" is meaningless without it, and anchoring every scope
+     on it keeps the shot chart pointing at the moment the coach noted. */
+  if (best){
+    let near = S.plays[best.r.first];
+    for (let i = best.r.first + 1; i <= best.r.last; i++)
+      if (Math.abs(vt(S.plays[i]) - seconds) < Math.abs(vt(near) - seconds)) near = S.plays[i];
+    best.near = near;
+  }
   return best;
 }
 
-const pointLabel = hit => {
+const pointLabel = (hit, mode) => {
   const r = hit.r, M = S.sources.find(m => m.id === r.src);
   const sc = r.score
     ? ` · point to ${(M && M.teams[r.score.wonBy]) || r.score.wonBy}, ` +
       `${r.score.home}-${r.score.away}`
     : '';
-  return `Set ${r.set} · rally ${r.id + 1}${sc}`;
+  const head = `Set ${r.set} · rally ${r.id + 1}${sc}`;
+  /* A card reading only "Set 1 · rally 5" would not say which touch was cut,
+     so the narrower scopes name it. */
+  if (mode && mode !== 'rally' && hit.near)
+    return `${head} · ${SKILL[hit.near.skill] || hit.near.skill}` +
+           (hit.near.player ? ` #${hit.near.player.replace(/^0+(?=d)/,'')}` : '');
+  return head;
 };
 
 let atTimeFound = null;
@@ -2016,7 +2038,7 @@ function renderAtTime(){
 function findAtTime(){
   const out = $('atTimeOut');
   atTimeFound = null;
-  $('atTimeAdd').hidden = true;
+  $('atTimeAdd').hidden = $('atTimeWinWrap').hidden = true;
 
   const seconds = parseClock($('atTime').value);
   if (seconds == null){
@@ -2031,12 +2053,17 @@ function findAtTime(){
     return;
   }
   atTimeFound = hit;
-  out.className = hit.gap ? 'warn' : null;
-  out.textContent = `${pointLabel(hit)} · ${clock(hit.from)}–${clock(hit.to)} · ` +
-    `${hit.r.last - hit.r.first + 1} touches` +
+  /* Report the span the chosen scope will actually cut, not the rally's, so
+     switching to "just that touch" is visible before anything is added. */
+  const mode = $('atTimeWin').value;
+  const [a, b] = bounds(hit.near, mode);
+  const n = b.i - a.i + 1;
+  out.className = hit.gap ? 'warn' : '';
+  out.textContent = `${pointLabel(hit, mode)} · ${clock(vt(a))}–${clock(vt(b))} · ` +
+    `${n} touch${n === 1 ? '' : 'es'}` +
     (hit.gap ? ` — nothing is coded at ${clock(seconds)}, so this is the nearest ` +
                `point, ${Math.round(hit.gap)}s away` : '');
-  $('atTimeAdd').hidden = false;
+  $('atTimeAdd').hidden = $('atTimeWinWrap').hidden = false;
 }
 const sameSnapshot = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -2106,16 +2133,19 @@ $('secSuggest').onclick = () => {
 $('atTimeGo').onclick = findAtTime;
 $('atTime').onkeydown = e => { if (e.key === 'Enter'){ e.preventDefault(); findAtTime(); } };
 $('atTimeSrc').onchange = () => { if ($('atTime').value.trim()) findAtTime(); };
+$('atTimeWin').onchange = () => { if (atTimeFound) findAtTime(); };
 $('atTimeAdd').onclick = () => {
   if (!atTimeFound) return;
-  const hit = atTimeFound, first = S.plays[hit.r.first];
-  /* The whole point, whatever the window setting says — a point was asked
-     for, and silently cutting a single touch instead would be a surprise. */
-  addToReel([{ p: first, m: first, label: pointLabel(hit) }], 'rally');
+  const hit = atTimeFound, mode = $('atTimeWin').value;
+  /* This scope, not the clip-window dropdown above — a time lookup asks its
+     own question, and inheriting a setting from elsewhere on the page would
+     cut something other than what the line just said it would. Anchored on the
+     touch nearest the typed time, so "just that touch" means that one. */
+  addToReel([{ p: hit.near, m: hit.near, label: pointLabel(hit, mode) }], mode);
   const out = $('atTimeOut');
-  out.className = null;
-  out.textContent = `Added ${pointLabel(hit)} to the reel.`;
-  $('atTimeAdd').hidden = true;
+  out.className = '';
+  out.textContent = `Added ${pointLabel(hit, mode)} to the reel.`;
+  $('atTimeAdd').hidden = $('atTimeWinWrap').hidden = true;
   atTimeFound = null;
 };
 
